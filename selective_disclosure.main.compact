@@ -1,0 +1,176 @@
+// Selective Disclosure Patterns - Main Contract
+// Combines all 4 patterns from the Midnight technical challenge
+// 
+// This file serves as the entry point that imports and combines
+// all individual pattern implementations.
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// ============================================================================
+// STATE: Public ledgers for all patterns
+// ============================================================================
+
+// Pattern 1: Direct Disclosure
+export ledger publicCounter: Counter;
+
+// Pattern 2: Conditional Disclosure
+export ledger allowedAmount: Uint<32>;
+
+// Pattern 3: Derived Values
+export ledger userEligibility: Map<Bytes<32>, bool>;
+
+// Pattern 4: Commit-Reveal
+export ledger commitment: Bytes<32>;
+export ledger revealedValue: Uint<32>;
+
+// Complete Example
+export ledger verifiedAdults: Set<Bytes<32>>;
+export ledger verificationCount: Counter;
+
+// Auction State
+export ledger auctionState: Uint<8>;
+
+// ============================================================================
+// WITNESS FUNCTIONS
+// ============================================================================
+
+witness localSk(): Bytes<32>;
+
+// ============================================================================
+// CIRCUITS: Pattern 1 - Direct Disclosure
+// ============================================================================
+
+export circuit increment(amount: Opaque<Uint<32>>): [] {
+    let increment_by = disclose(amount);
+    publicCounter.increment(increment_by);
+}
+
+// ============================================================================
+// CIRCUITS: Pattern 2 - Conditional Disclosure
+// ============================================================================
+
+export circuit submitAmount(amount: Opaque<Uint<32>>): [] {
+    let value = disclose(amount);
+    assert(value <= allowedAmount, "Amount exceeds allowed limit");
+}
+
+// ============================================================================
+// CIRCUITS: Pattern 3 - Derived Values
+// ============================================================================
+
+export circuit proveEligibility(
+    birthYear: Opaque<Uint<16>>,
+    currentYear: Uint<16>
+): [] {
+    let age = currentYear as Uint<32> - (birthYear as Uint<32>);
+    let isAdult = age >= 18;
+
+    const _sk = localSk();
+    let pubKey = getDappPublicKey(_sk);
+
+    userEligibility.insert(disclose(pubKey), disclose(isAdult));
+}
+
+// ============================================================================
+// CIRCUITS: Pattern 4 - Commit Now, Reveal Later
+// ============================================================================
+
+export circuit commit(value: Opaque<Uint<32>>, salt: Opaque<Bytes<32>>): [] {
+    let hash = persistentHash<Vector<2, Bytes<32>>>([
+        value as Bytes<32>,
+        salt
+    ]);
+    commitment = disclose(hash);
+}
+
+export circuit reveal(value: Opaque<Uint<32>>, salt: Opaque<Bytes<32>>): [] {
+    let computedHash = persistentHash<Vector<2, Bytes<32>>>([
+        value as Bytes<32>,
+        salt
+    ]);
+    assert(computedHash == commitment, "Commitment mismatch");
+
+    revealedValue = disclose(value);
+}
+
+// ============================================================================
+// DOMAIN SEPARATION UTILITIES
+// ============================================================================
+
+export circuit getDappPublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+}
+
+export circuit getVoterPublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "election:voter:"),
+        _sk
+    ]);
+}
+
+export circuit getCandidatePublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "election:candidate:"),
+        _sk
+    ]);
+}
+
+export circuit getGameSpecificPubKey(_sk: Bytes<32>, gameId: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<3, Bytes<32>>>([
+        pad(32, "battleship:game:"),
+        gameId,
+        _sk
+    ]);
+}
+
+// ============================================================================
+// COMPLETE EXAMPLE: Age Verification
+// ============================================================================
+
+export circuit verifyAge(
+    birthYear: Opaque<Uint<16>>,
+    currentYear: Uint<16>
+): [] {
+    let age = currentYear as Uint<32> - (birthYear as Uint<32>);
+    let isAdult = age >= 18;
+
+    assert(disclose(isAdult), "You must be 18 or older");
+
+    const _sk = localSk();
+    let dappPubKey = getDappPublicKey(_sk);
+
+    verifiedAdults.insert(disclose(dappPubKey));
+    verificationCount.increment(1);
+}
+
+// ============================================================================
+// VULNERABLE PATTERNS (Educational)
+// ============================================================================
+
+export circuit registerUser(): [] {
+    const _sk = localSk();
+    let pubKey = getDappPublicKey(_sk);
+    // Linkability issue: same key across circuits
+}
+
+export circuit submitVote(): [] {
+    const _sk = localSk();
+    let pubKey = getDappPublicKey(_sk);
+    // Can be linked to registerUser
+}
+
+// ============================================================================
+// AUCTION STATE
+// ============================================================================
+
+export circuit openAuction(): [] {
+    auctionState = 0;
+}
+
+export circuit closeAuction(): [] {
+    auctionState = 1;
+}

@@ -1,0 +1,32 @@
+// Pattern 3: Disclosing Derived Values
+// Compute results privately, disclose only the outcome
+// Use case: Age verification, eligibility checks, range proofs
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// Track which addresses are eligible
+export ledger userEligibility: Map<Bytes<32>, bool>;
+
+// Witness: Access the user's private key (in real deployment)
+witness localSk(): Bytes<32>;
+
+// Circuit: Verify someone is an adult without revealing birth year
+export circuit proveEligibility(
+    birthYear: Opaque<Uint<16>>,
+    currentYear: Uint<16>
+): [] {
+    // Compute age privately - birthYear stays hidden
+    let age = currentYear as Uint<32> - (birthYear as Uint<32>);
+    let isAdult = age >= 18;
+
+    // Generate DApp-specific key to prevent linking across apps
+    const _sk = localSk();
+    let pubKey = persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+
+    // Only disclose the boolean result, not the actual age or birth year
+    userEligibility.insert(disclose(pubKey), disclose(isAdult));
+}

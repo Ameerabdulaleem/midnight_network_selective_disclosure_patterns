@@ -1,0 +1,16 @@
+// Pattern 1: Direct Disclosure
+// The simplest pattern - private data intentionally made public
+// Use case: When you want to expose a value transparently
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// Public counter that anyone can read
+export ledger publicCounter: Counter;
+
+// Circuit: Take a private amount and make it public on the ledger
+export circuit increment(amount: Opaque<Uint<32>>): [] {
+    // disclose() is the bridge from private to public
+    let increment_by = disclose(amount);
+    publicCounter.increment(increment_by);
+}

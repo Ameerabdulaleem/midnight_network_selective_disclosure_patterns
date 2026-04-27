@@ -1,0 +1,55 @@
+// Domain Separation Utilities
+// Prevents user tracking across different properties/DApps
+// Each DApp uses a unique namespace string
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// Primary DApp public key derivation
+// Use case: Default identity for your DApp
+export circuit getDappPublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+}
+
+// Voter identity (separate from candidate identity)
+// Use case: Elections where voters and candidates are different entities
+export circuit getVoterPublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "election:voter:"),
+        _sk
+    ]);
+}
+
+// Candidate identity (separate from voter identity)
+// Use case: Voting systems with candidate registration
+export circuit getCandidatePublicKey(_sk: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "election:candidate:"),
+        _sk
+    ]);
+}
+
+// Game-specific public key for multiplayer games
+// Use case: Battleship, chess, any game with multiple instances
+export circuit getGameSpecificPubKey(_sk: Bytes<32>, gameId: Bytes<32>): Bytes<32> {
+    return persistentHash<Vector<3, Bytes<32>>>([
+        pad(32, "battleship:game:"),
+        gameId,
+        _sk
+    ]);
+}
+
+// Generic namespace generator
+// Use case: Create custom domain-separated keys
+export circuit getNamespacedKey(
+    _sk: Bytes<32>,
+    namespace: Bytes<32>
+): Bytes<32> {
+    return persistentHash<Vector<2, Bytes<32>>>([
+        namespace,
+        _sk
+    ]);
+}

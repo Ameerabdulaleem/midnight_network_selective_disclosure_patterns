@@ -1,0 +1,38 @@
+// Pattern 4: Commit Now, Reveal Later
+// Two-phase pattern for auctions, voting, sealed bids
+// Use case: Prevent front-running, enable fair reveals
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// Store the commitment hash (opaque until reveal)
+export ledger commitment: Bytes<32>;
+// Store the revealed value (filled in later)
+export ledger revealedValue: Uint<32>;
+
+// Phase 1: Commit to a value without revealing it
+export circuit commit(value: Opaque<Uint<32>>, salt: Opaque<Bytes<32>>): [] {
+    // Hash the value + salt together
+    let hash = persistentHash<Vector<2, Bytes<32>>>([
+        value as Bytes<32>,
+        salt
+    ]);
+    
+    // Only the hash goes public, not the value
+    commitment = disclose(hash);
+}
+
+// Phase 2: Reveal the value and prove it matches the commitment
+export circuit reveal(value: Opaque<Uint<32>>, salt: Opaque<Bytes<32>>): [] {
+    // Recompute the hash using the revealed value
+    let computedHash = persistentHash<Vector<2, Bytes<32>>>([
+        value as Bytes<32>,
+        salt
+    ]);
+    
+    // Verify the commitment matches
+    assert(computedHash == commitment, "Commitment mismatch");
+    
+    // Only now do we disclose the actual value
+    revealedValue = disclose(value);
+}

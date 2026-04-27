@@ -1,0 +1,21 @@
+// Pattern 2: Conditional Disclosure
+// Disclose only after verifying conditions are met
+// Use case: Enforcing limits, caps, and business rules
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// Store the maximum allowed amount
+export ledger allowedAmount: Uint<32>;
+
+// Circuit: Submit amount only if it passes validation
+export circuit submitAmount(amount: Opaque<Uint<32>>): [] {
+    // First disclose the value, then validate
+    let value = disclose(amount);
+    
+    // Assert acts as a gate - if this fails, the whole transaction reverts
+    assert(value <= allowedAmount, "Amount exceeds allowed limit");
+    
+    // Only reaches here if value is within bounds
+    // Could add to a ledger here if needed
+}

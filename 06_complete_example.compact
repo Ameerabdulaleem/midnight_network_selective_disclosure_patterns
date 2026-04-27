@@ -1,0 +1,78 @@
+// Complete Example: Private Age Verification
+// Demonstrates all best practices combined
+// Use case: KYC, age-gated content, restricted access
+
+pragma language_version 0.22;
+import CompactStandardLibrary;
+
+// State: Track verified adults without revealing ages
+export ledger verifiedAdults: Set<Bytes<32>>;
+export ledger verificationCount: Counter;
+
+// Witness: Access local private key for signing
+witness localSk(): Bytes<32>;
+
+// Circuit: Verify age while preserving privacy
+export circuit verifyAge(
+    birthYear: Opaque<Uint<16>>,
+    currentYear: Uint<16>
+): [] {
+    // Compute age without disclosing birth year
+    let age = currentYear as Uint<32> - (birthYear as Uint<32>);
+    let isAdult = age >= 18;
+
+    // Only disclose the boolean result
+    assert(disclose(isAdult), "You must be 18 or older");
+
+    // Generate DApp-specific public key for unlinkability
+    const _sk = localSk();
+    let dappPubKey = persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+
+    // Record verification without linking to other DApps
+    verifiedAdults.insert(disclose(dappPubKey));
+    verificationCount.increment(1);
+}
+
+// ============================================================================
+// VULNERABLE PATTERNS (Educational Only)
+// ============================================================================
+
+// DO NOT USE: This demonstrates the linkability problem
+// Using the same public key across circuits creates a tracking profile
+
+// Vulnerable: Register with raw public key
+export circuit registerUser(): [] {
+    const _sk = localSk();
+    let pubKey = persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+    // Same key used here as in verifyAge - creates linkage!
+}
+
+// Vulnerable: Vote with same key - can be linked to registerUser
+export circuit submitVote(): [] {
+    const _sk = localSk();
+    let pubKey = persistentHash<Vector<2, Bytes<32>>>([
+        pad(32, "guest-list:pk:"),
+        _sk
+    ]);
+    // Same pubKey - can be correlated with registerUser
+}
+
+// ============================================================================
+// Auction State Management
+// ============================================================================
+
+export ledger auctionState: Uint<8>;
+
+export circuit openAuction(): [] {
+    auctionState = 0; // OPEN = 0
+}
+
+export circuit closeAuction(): [] {
+    auctionState = 1; // CLOSED = 1
+}
